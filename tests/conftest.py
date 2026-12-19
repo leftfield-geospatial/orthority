@@ -115,7 +115,7 @@ def create_profile(
     array: np.ndarray,
     transform: rio.Affine = None,
     crs: str | rio.CRS = None,
-    nodata: int | float = None,
+    nodata: int | float | None = None,
     **kwargs,
 ) -> dict:
     """Return a Rasterio profile for the given parameters."""
@@ -160,7 +160,7 @@ def oty_to_osfm_int_param(int_param_dict: dict) -> dict:
         else:
             osfm_params['focal_x'] = osfm_params['focal_y'] = osfm_params.pop('focal_len')
 
-        for from_key, to_key in zip(['cx', 'cy'], ['c_x', 'c_y']):
+        for from_key, to_key in zip(['cx', 'cy'], ['c_x', 'c_y'], strict=True):
             if from_key in osfm_params:
                 osfm_params[to_key] = osfm_params.pop(from_key)
         osfm_dict[cam_id] = osfm_params
@@ -690,7 +690,7 @@ def odm_image_files(odm_dataset_dir: Path) -> list[Path]:
 @pytest.fixture(scope='session')
 def odm_image_file(odm_image_files: list[Path]) -> Path:
     """ODM drone image file."""
-    return odm_image_files[0]
+    return odm_image_files[2]
 
 
 @pytest.fixture(scope='session')
@@ -832,7 +832,7 @@ def ngi_xyz_opk_radians_csv_file(
     shutil.copy(ngi_xyz_opk_csv_file.with_suffix('.prj'), filename.with_suffix('.prj'))
 
     dialect = dict(delimiter=',', quotechar='"', quoting=csv.QUOTE_MINIMAL)
-    with open(ngi_xyz_opk_csv_file, 'r', newline=None) as rf, open(filename, 'w', newline='') as wf:
+    with open(ngi_xyz_opk_csv_file, newline=None) as rf, open(filename, 'w', newline='') as wf:
         reader = csv.reader(rf, **dialect)
         writer = csv.writer(wf, **dialect)
         writer.writerow(next(iter(reader)))  # write header
