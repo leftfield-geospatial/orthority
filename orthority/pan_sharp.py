@@ -30,8 +30,8 @@ import numpy as np
 import rasterio as rio
 from fsspec.core import OpenFile
 from rasterio.enums import ColorInterp, Resampling
+from rasterio.io import DatasetReader, DatasetWriter
 from rasterio.vrt import WarpedVRT
-from rasterio.warp import transform_bounds
 from rasterio.windows import Window, intersect
 from rasterio.windows import transform as window_transform
 from tqdm.auto import tqdm
@@ -47,15 +47,20 @@ class PanSharpen:
     """
     Pan-sharpener.
 
-    Increases the resolution of a multispectral image to that of a panchromatic image using the
-    Gram-Schmidt method (https://doi.org/10.5194/isprsarchives-XL-1-W1-239-2013).
+    Increases the resolution of a multispectral image to that of a panchromatic image, using a
+    Gram-Schmidt approach.
 
-    Panchromatic and multispectral image bounds should overlap if they are georeferenced. If one
-    or both of the images are not georeferenced, they are assumed to having matching bounds.
+    Gram-Schmidt coefficients are derived from the covariance of the downsampled pan, and
+    multispectral bands.  Gram-Schmidt transformed multispectral bands are then upsampled to the pan
+    resolution, the full resolution pan inserted, and the transform reversed to produce the
+    pan-sharpened multispectral bands.
+
+    Pan and multispectral image bounds should overlap if they are georeferenced. If one or both of
+    the images are not georeferenced, they are assumed to having matching bounds.
 
     :param pan_file:
-        Panchromatic image. Can be a path or URI string, an :class:`~fsspec.core.OpenFile` object
-        in binary mode (``'rb'``), or a dataset reader.
+        Panchromatic image. Can be a path or URI string, an :class:`~fsspec.core.OpenFile` object in
+        binary mode (``'rb'``), or a dataset reader.
     :param ms_file:
         Multispectral image. Can be a path or URI string, an :class:`~fsspec.core.OpenFile` object
         in binary mode (``'rb'``), or a dataset reader.
@@ -65,15 +70,19 @@ class PanSharpen:
     _working_dtype = 'float64'
     _working_nodata = common._nodata_vals[_working_dtype]
 
-    # default algorithm configuration values for PanSharpen.process()
+    # default algorithm configuration values for process()
     _default_alg_config: ClassVar[dict[str, Any]] = dict(
         ms_indexes=None, pan_index=1, weights=None, interp=Interp.cubic
     )
 
+    # block shapes for the _get_stats() and process() thread pools
+    _stats_block_shape = (512, 1024)
+    _process_block_shape = (512, 1024)
+
     def __init__(
         self,
-        pan_file: str | PathLike | OpenFile | rio.DatasetReader,
-        ms_file: str | PathLike | OpenFile | rio.DatasetReader,
+        pan_file: str | PathLike | OpenFile | DatasetReader,
+        ms_file: str | PathLike | OpenFile | DatasetReader,
     ):
         self._pan_file = pan_file
         self._ms_file = ms_file
@@ -93,18 +102,17 @@ class PanSharpen:
             # open files
             pan_ds = exit_stack.enter_context(common.OpenRaster(pan_file))
             ms_ds = exit_stack.enter_context(common.OpenRaster(ms_file))
-            # maintain source transforms separately as un-georeferenced images get custom
-            # transforms
+            # initialise default source transforms (un-georeferenced images get custom transforms)
             pan_src_transform = pan_ds.transform
             ms_src_transform = ms_ds.transform
 
-            # find shared pan & MS bounds as pan & MS windows in their own CRSs
-            if ms_ds.crs is None and ms_ds.transform.is_identity:
+            # find shared pan & MS bounds as pan & MS windows in their own grids
+            if ms_ds.crs is None:
                 # MS is not georeferenced and pan may or may not be georeferenced. Assume pan &
                 # MS bounds match.
                 warnings.warn(
-                    'Multispectral image is not georeferenced with a CRS and affine transform - '
-                    'assuming its CRS and bounds match the pan image.',
+                    'Multispectral image is not georeferenced with a CRS - assuming its CRS and '
+                    'bounds match the pan image.',
                     category=OrthorityWarning,
                     stacklevel=2,
                 )
@@ -115,11 +123,11 @@ class PanSharpen:
                 pan_win = Window(0, 0, pan_ds.width, pan_ds.height)
                 ms_win = Window(0, 0, ms_ds.width, ms_ds.height)
 
-            elif pan_ds.crs is None and pan_ds.transform.is_identity:
+            elif pan_ds.crs is None:
                 # Pan is not georeferenced and MS is georeferenced. Assume pan & MS bounds match.
                 warnings.warn(
-                    'Pan image is not georeferenced with a CRS and affine transform - assuming '
-                    'its CRS and bounds match the multispectral image.',
+                    'Pan image is not georeferenced with a CRS - assuming its CRS and bounds match '
+                    'the multispectral image.',
                     category=OrthorityWarning,
                     stacklevel=2,
                 )
@@ -130,21 +138,23 @@ class PanSharpen:
                 pan_win = Window(0, 0, pan_ds.width, pan_ds.height)
                 ms_win = Window(0, 0, ms_ds.width, ms_ds.height)
 
-            else:
-                # both pan and MS are georeferenced
+            elif pan_ds.crs == ms_ds.crs:
+                # pan and MS are georeferenced with the same CRS
                 # find shared bounds pan window
-                ms_bounds_ = transform_bounds(ms_ds.crs, pan_ds.crs, *ms_ds.bounds)
-                ms_win_ = pan_ds.window(*ms_bounds_)
-                if not intersect((ms_win_, pan_ds.window(*pan_ds.bounds))):
+                pan_win = pan_ds.window(*ms_ds.bounds)
+                if not intersect((pan_win, pan_ds.window(*pan_ds.bounds))):
                     raise OrthorityError('Pan and multispectral bounds do not overlap.')
-                pan_win = ms_win_.intersection(pan_ds.window(*pan_ds.bounds))
                 pan_win = common.expand_window_to_grid(pan_win)
+                pan_win = pan_win.crop(*pan_ds.shape)
 
                 # find shared bounds MS window
-                pan_bounds_ = transform_bounds(pan_ds.crs, ms_ds.crs, *pan_ds.bounds)
-                pan_win_ = ms_ds.window(*pan_bounds_)
-                ms_win = pan_win_.intersection(ms_ds.window(*ms_ds.bounds))
+                ms_win = ms_ds.window(*pan_ds.bounds)
                 ms_win = common.expand_window_to_grid(ms_win)
+                ms_win = ms_win.crop(*ms_ds.shape)
+            else:
+                # pan and MS have different CRSs (it is possible to work around this, but it
+                # complicates the code and is an unlikely use case)
+                raise OrthorityError('Pan and multispectral images should have the same CRS.')
 
             # test resolutions
             pan_res = np.abs((pan_src_transform[0], pan_src_transform[4]))
@@ -189,19 +199,18 @@ class PanSharpen:
                 )
         return profiles
 
-    def _validate_pan_ms_params(
+    def _validate_indexes(
         self,
-        pan_im: rio.DatasetReader,
-        ms_im: rio.DatasetReader,
+        pan_im: DatasetReader,
+        ms_im: DatasetReader,
         pan_index: int,
         ms_indexes: Sequence[int],
-        weights: Sequence[float] | None,
-    ) -> tuple[Sequence[int], Sequence[float] | None]:
-        """Validate pan / MS indexes and weights."""
+    ) -> Sequence[int]:
+        """Validate pan & MS indexes."""
         if pan_index <= 0 or pan_index > pan_im.count:
             pan_name = common.get_filename(pan_im)
             raise OrthorityError(
-                f"Pan index {pan_index} is invalid for '{pan_name}' with {pan_im.count} band(s)"
+                f"Pan index {pan_index} is invalid for '{pan_name}' with {pan_im.count} band(s)."
             )
 
         if ms_indexes is None or len(ms_indexes) == 0:
@@ -210,26 +219,22 @@ class PanSharpen:
                 bi + 1 for bi in range(ms_im.count) if ms_im.colorinterp[bi] != ColorInterp.alpha
             ]
 
-        # test ms_indexes (allows user ms_indexes that are duplicates and or alpha bands)
+        # test ms_indexes are in range (allows user ms_indexes that are alpha bands)
         ms_indexes_ = np.array(ms_indexes)
         if np.any(ms_indexes_ <= 0) or np.any(ms_indexes_ > ms_im.count):
             ms_name = common.get_filename(ms_im)
             raise OrthorityError(
-                f"Multispectral indexes {tuple(ms_indexes)} contain invalid values for '{ms_name}' "
-                f"with {ms_im.count} band(s)"
+                f"Multispectral indexes {tuple(ms_indexes)} contain out of range values for "
+                f"'{ms_name}' with {ms_im.count} band(s)."
             )
 
-        weights = None if weights is None or len(weights) == 0 else weights
-        if weights is not None:
-            if len(weights) != len(ms_indexes):
-                raise OrthorityError(
-                    f"There should be the same number of multispectral to pan weights "
-                    f"({len(weights)}) as multispectral indexes ({len(ms_indexes)})."
-                )
-            if np.any(np.array(weights) < 0):
-                raise OrthorityError('Weight values should greater than or equal to 0.')
-
-        return ms_indexes, weights
+        if len(set(ms_indexes)) < len(ms_indexes):
+            ms_name = common.get_filename(ms_im)
+            raise OrthorityError(
+                f"Multispectral indexes {tuple(ms_indexes)} contain duplicate values for "
+                f"'{ms_name}' with {ms_im.count} band(s)"
+            )
+        return ms_indexes
 
     def _get_stats(
         self,
@@ -239,9 +244,9 @@ class PanSharpen:
         ms_indexes: Sequence[int] | np.ndarray,
         progress: dict,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Return pan / MS means and covariances for the given datasets. Uses the "Numerically
-        Stable Parallel Computation of (Co-)Variance" method described in
-        https://doi.org/10.1145/3221269.3223036 to aggregate stats over image tiles.
+        """Return pan / MS means and covariances for the given downsampled pan, and multispectral
+        datasets. Uses the "Numerically Stable Parallel Computation of (Co-)Variance" method
+        described in https://doi.org/10.1145/3221269.3223036 to aggregate stats over image tiles.
         """
 
         def get_tile_stats(
@@ -250,8 +255,9 @@ class PanSharpen:
             indexes: Sequence[int],
             tile_win: Window,
         ) -> tuple[int, np.ndarray, np.ndarray]:
-            """Return pan / MS pixel count, mean & sum of deviation products for the given
-            ``tile_win``.  Fully masked tiles produce zeros for count, means & products.
+            """Thread safe function to return the pan / MS pixel count, means and sum of deviation
+            products for the given ``tile_win``.  Returned values are zero if the tile is fully
+            masked.
             """
             # read pan and MS tiles (without masked arrays which don't release GIL)
             with self._pan_lock:
@@ -277,13 +283,6 @@ class PanSharpen:
 
         # accumulate pan / MS values over tiles
         with ExitStack() as ex_stack:
-            # open MS & downsampled pan WarpedVRTs that lie on a MS resolution grid, and have
-            # common bounds
-            pan_im = ex_stack.enter_context(
-                WarpedVRT(pan_im, **self._profiles['pan_to_ms'], resampling=Resampling.average)
-            )
-            ms_im = ex_stack.enter_context(WarpedVRT(ms_im, **self._profiles['ms_to_ms']))
-
             # find tile stats in a thread pool and aggregate (with each pool thread's BLAS /
             # OpenMP pools limited to 1 thread)
             n = 0
@@ -295,7 +294,7 @@ class PanSharpen:
             )
             futures = [
                 executor.submit(get_tile_stats, pan_im, ms_im, ms_indexes, tile_win)
-                for tile_win in common.block_windows(ms_im, block_shape=(512, 1024))
+                for tile_win in common.block_windows(ms_im, block_shape=self._stats_block_shape)
             ]
 
             for future in tqdm(as_completed(futures), **progress, total=len(futures)):
@@ -314,216 +313,124 @@ class PanSharpen:
                     n += tile_n
                     means += mean_diffs * tile_n / n
 
-        # convert prod to unbiased covariance (as with numpy.cov default)
+        # convert prod to unbiased covariance (as with numpy.cov() default)
         cov = prod / (n - 1)
-        return means, cov
-
-    def _get_params(self, means: np.ndarray, cov: np.ndarray, weights: np.ndarray | None) -> dict:
-        """Return the Gram-Schmidt pan-sharpening parameters for the given pan / MS means &
-        covariances, and optional MS to pan weights.  If MS to pan weights are not provided,
-        they are estimated from the data.  Uses the "How to Pan-sharpen Images Using the
-        Gram-Schmidt Pan-sharpen Method - A Recipe" method described in
-        https://doi.org/10.5194/isprsarchives-XL-1-W1-239-2013.
-        """
-
-        def get_weights(cov: np.ndarray, weights: np.ndarray = None) -> np.ndarray:
-            """Return normalised MS to pan weights.  If ``weights`` is not provided, weights are
-            estimated from the given pan / MS covariance.
-            """
-            if weights is None:
-                # find the LS solution for the weights as described in section 2.2 & eq 6
-                weights = np.linalg.lstsq(cov[1:, 1:], cov[0, 1:].reshape(-1, 1), rcond=None)[0]
-                weights = weights.squeeze()
-
-                # redo the LS without negatively weighted bands if there are any
-                if np.any(weights < 0):
-                    warnings.warn(
-                        f'Weights contain negative value(s): {tuple(weights.round(4).tolist())}, '
-                        f're-estimating positive weights.',
-                        category=OrthorityWarning,
-                        stacklevel=2,
-                    )
-                    ms_indexes_ = np.where(weights > 0)[0] + 1
-                    ms_cov = cov[ms_indexes_, :][:, ms_indexes_]
-                    pan_ms_cov = cov[0, ms_indexes_].reshape(-1, 1)
-                    weights_ = np.linalg.lstsq(ms_cov, pan_ms_cov, rcond=None)[0].squeeze()
-
-                    # use the updated weights if they are positive, and set negative weights to 0
-                    if np.all(weights_ >= 0):
-                        weights = weights.clip(0, None)
-                        weights[ms_indexes_ - 1] = weights_
-            else:
-                weights = np.array(weights)
-
-            # set any remaining negative weights to 0, normalise & return
-            weights = weights.flatten()
-            if np.any(weights < 0):
-                warnings.warn(
-                    f'Weights contain negative value(s): {tuple(weights.round(4).tolist())}, '
-                    f'setting to zero and normalising.',
-                    category=OrthorityWarning,
-                    stacklevel=2,
-                )
-                weights = weights.clip(0, None)
-            return weights / weights.sum()
-
-        def get_gs_coeffs(cov: np.ndarray, weights: np.ndarray) -> list[np.ndarray]:
-            """Return the Gram-Schmidt coefficients for the given MS covariance and MS to pan
-            weights.
-            """
-            a = np.zeros((cov.shape[0], cov.shape[0]))
-            coeffs = [np.zeros(k + 1) for k in range(cov.shape[0])]
-            e = np.eye(cov.shape[0])
-            for k in range(cov.shape[0]):
-                # eq 4 from paper
-                if k == 0:
-                    a[k] = weights
-                else:
-                    a[k] = e[k - 1] - np.dot(coeffs[k - 1], a[:k])
-
-                # eq 3 from paper
-                for L in range(k + 1):
-                    num = a[L].dot(cov[k])
-                    den = (a[L].reshape(-1, 1).dot(a[L].reshape(1, -1)) * cov).sum()
-                    # the 'if' below avoids dividing by zero with canonical weight vectors
-                    coeffs[k][L] = num / den if np.any(a[L] != 0) else 0
-
-            return coeffs
-
-        def get_pan_norm(
-            means: np.ndarray, cov: np.ndarray, weights: np.ndarray
-        ) -> tuple[float, float]:
-            """Return the gain and bias to convert the actual pan to the mean and standard
-            deviation of the simulated pan.
-            """
-            # Note: this uses MS resolution, while the paper uses pan resolution actual pan
-            # stats.  As the simulated pan stats are also at the MS resolution, this seems correct.
-
-            pan_mean, pan_std = means[0], np.sqrt(cov[0, 0])
-
-            # find simulated pan mean and std deviation from weights & MS covariances (no
-            # corresponding equation in paper, derived from properties of covariance:
-            # https://dlsun.github.io/probability/cov-properties.html)
-            pan_sim_mean = weights.dot(means[1:])
-            pan_sim_std = np.sqrt(
-                (weights.reshape(-1, 1).dot(weights.reshape(1, -1)) * cov[1:, 1:]).sum()
-            )
-
-            # equations 2 & 3 from https://patents.google.com/patent/US6011875A/en
-            gain = pan_sim_std / pan_std
-            bias = pan_sim_mean - (gain * pan_mean)
-            return gain, bias
-
-        weights = get_weights(cov, weights=weights)
-        coeffs = get_gs_coeffs(cov[1:, 1:], weights)
-        gain, bias = get_pan_norm(means, cov, weights)
-
         if logger.getEffectiveLevel() <= logging.DEBUG:
             logger.debug(f"Pan / multispectral means: {means.round(4)}.")
             logger.debug(f"Pan / multispectral covariance: \n{cov.round(4)}.")
-            logger.debug(f"Multispectral to pan weights: {weights.round(4)}.")
-            coeffs_str = '\n'.join([str(c.round(4).tolist()) for c in coeffs])
-            logger.debug(f"Gram-Schmidt coefficients: \n{coeffs_str}")
-            logger.debug(f"Simulated pan gain: {gain:.4f}, bias: {bias:.4f}.")
-        return dict(means=means, coeffs=coeffs, weights=weights, gain=gain, bias=bias)
 
-    def _process_tile_array(
-        self,
-        pan_array: np.ndarray,
-        ms_array: np.ndarray,
-        means: np.ndarray,
-        coeffs: list[np.ndarray],
-        weights: np.ndarray,
-        gain: float,
-        bias: float,
-    ) -> np.ndarray:
-        """Return the pan-sharpened tile for the given pan & MS tiles, and Gram-Schmidt
-        parameters.  Uses the "Process for Enhancing the Spatial Resolution of Multispectral
-        Imagery Using Pan-sharpening" method in https://patents.google.com/patent/US6011875A/en.
-        """
-        # Note: the Gram-Schmidt transform is applied to upsampled MS data, rather than
-        # transforming first then upsampling as in the patent.  This is equivalent and simpler in
-        # code.
+        return means, cov
 
-        def gs_foward(
-            ms_array: np.ndarray,
-            means: np.ndarray,
-            coeffs: list[np.ndarray],
-            weights: np.ndarray,
-        ) -> np.ndarray:
-            """Forward Gram-Schmidt transform of the given MS array with given parameters."""
-            # equations 10-12 of the patent
-            gs_array = np.zeros(
-                (ms_array.shape[0] + 1, ms_array.shape[1]), dtype=self._working_dtype
-            )
-            gs_array[0] = weights.dot(ms_array)
-            for bi in range(0, ms_array.shape[0]):
-                phi = coeffs[bi]
-                gs_array[bi + 1] = ms_array[bi] - means[bi] - phi.dot(gs_array[: bi + 1])
+    def _get_coeffs(self, cov: np.ndarray) -> np.ndarray:
+        """Return the Gram-Schmidt coefficients for the given pan / MS covariances."""
+        # Recursive method to find the GS coefficients:
+        #  Bkj = cov(Xk, Zj)/var(Zj, Zj)
+        # where Xk are the original bands and Zj the GS transformed bands, using the GS transform:
+        #  Zk = Xk - sum(Bkj.Zj, for j=0..k-1)
 
-            return gs_array
+        # vector to contain var(Zk)
+        var_z = np.zeros(cov.shape[0])
+        # initialise for Z0=X0
+        var_z[0] = cov[0, 0]
+        # matrix to contain cov(Xk, Zj) (only the lower triangular portion is used)
+        cov_xz = np.zeros(cov.shape, dtype=self._working_dtype)
+        # initialise for Z0=X0
+        cov_xz[:, 0] = cov[:, 0]
 
-        def gs_reverse(
-            gs_array: np.ndarray,
-            means: np.ndarray,
-            coeffs: list[np.ndarray],
-            ms_array: np.ndarray | None = None,
-        ) -> np.ndarray:
-            """Reverse Gram-Schmidt transform of the given Gram-Schmidt array with given
-            parameters.  Optionally writes into ``ms_array`` if provided.
-            """
-            if ms_array is None:
-                ms_array = np.zeros(
-                    (gs_array.shape[0] - 1, gs_array.shape[1]), dtype=self._working_dtype
-                )
+        b = np.eye(*cov.shape, dtype=self._working_dtype)
+        for k in range(1, cov.shape[0]):
+            # find Bkj for Zk
+            bk = cov_xz[k, :k] / var_z[:k]
+            # with Bkj, find var(Zk)
+            var_z[k] = cov[k, k] - bk @ cov_xz[k, :k]
+            # with Bkj, find cov(Xi, Zk)
+            for i in range(k + 1, cov.shape[0]):
+                cov_xz[i, k] = cov[i, k] - bk @ cov_xz[i, :k]
+            b[k, :k] = bk
 
-            # equation 14 of the patent
-            for bi in range(0, ms_array.shape[0]):
-                phi = coeffs[bi]
-                ms_array[bi] = gs_array[bi + 1] + means[bi] + phi.dot(gs_array[: bi + 1])
+        if logger.getEffectiveLevel() <= logging.DEBUG:
+            logger.debug(f"Gram-Schmidt coefficients: \n{b.round(4)}")
 
-            return ms_array
-
-        gs_array = gs_foward(ms_array, means[1:], coeffs, weights)
-        gs_array[0] = (gain * pan_array) + bias  # substitute normalised pan
-        ms_array = gs_reverse(gs_array, means[1:], coeffs, ms_array=ms_array)
-        return ms_array
+        return b
 
     def _process_tile(
         self,
-        pan_im: rio.DatasetReader,
-        ms_im: rio.DatasetReader,
+        pan_im: DatasetReader,
+        pan_ds_im: DatasetReader,
+        ms_im: DatasetReader,
         tile_win: Window,
         pan_index: int,
         ms_indexes: Sequence[int],
-        out_im: rio.io.DatasetWriter,
+        out_im: DatasetWriter,
+        interp: Interp | str,
         write_mask: bool,
-        **params,
+        means: np.ndarray,
+        coeffs: np.ndarray,
     ) -> None:
-        """Thread-safe function to pan-sharpen a MS tile and write it to a dataset."""
+        """Thread-safe function to pan-sharpen and write a tile."""
+        # find MS grid tile window corresponding to the pan grid tile_win
+        tile_ds_win = ms_im.window(*pan_im.window_bounds(tile_win))
+        # expand tile_ds_win so that partial resampling kernel coverage is discarded when upsampling
+        # back to tile_win
+        interp = Interp(interp)
+        expand_pixels = {Interp.lanczos: 3, Interp.cubic: 2}.get(interp, 1)
+        tile_ds_win = common.expand_window_to_grid(tile_ds_win, (expand_pixels, expand_pixels))
+        tile_ds_win = tile_ds_win.crop(*ms_im.shape)
 
-        # read pan and MS tiles (without masked arrays which don't release GIL)
+        # read pan and MS tiles
+        with self._pan_lock:
+            pan_ds_array = pan_ds_im.read(indexes=pan_index, window=tile_ds_win)
+        with self._ms_lock:
+            ms_array = ms_im.read(indexes=ms_indexes, window=tile_ds_win)
+
+        # find the GS transformed bands on the MS grid (nodata nans are passed through)
+        pan_ms_array = np.concatenate(
+            (pan_ds_array.reshape(1, -1), ms_array.reshape(len(ms_indexes), -1)), axis=0
+        )
+        # GS coefficients are derived from covariances i.e. zero mean bands
+        pan_ms_array -= means.reshape(-1, 1)
+        gs_array = np.zeros(pan_ms_array.shape, dtype=self._working_dtype)
+        gs_array[0] = pan_ms_array[0]
+        for i in range(1, pan_ms_array.shape[0]):
+            gs_array[i] = pan_ms_array[i] - coeffs[i, :i] @ gs_array[:i]
+
+        # upsample gs_array to the pan grid (omitting the first i.e. pan band)
+        gs_array = gs_array.reshape(gs_array.shape[0], tile_ds_win.height, tile_ds_win.width)
+        gs_transform = ms_im.window_transform(tile_ds_win)
+        gs_profile = dict(crs=ms_im.crs, transform=gs_transform)
+        gs_us_profile = self._profiles['ms_to_pan'].copy()
+        gs_us_profile.update(
+            src_transform=gs_transform, src_nodata=self._working_nodata, num_threads=1
+        )
+        with (
+            common.MemoryDataset(gs_array[1:], **gs_profile) as gs_im,
+            WarpedVRT(gs_im, **gs_us_profile, resampling=interp.to_rio()) as gs_us_im,
+        ):
+            gs_us_array = gs_us_im.read(window=tile_win)
+
+        # insert the full res pan band in place of the omitted band
         with self._pan_lock:
             pan_array = pan_im.read(indexes=pan_index, window=tile_win)
-        with self._ms_lock:
-            ms_array = ms_im.read(indexes=ms_indexes, window=tile_win)
+        pan_array -= means[0]
+        gs_us_array = np.concatenate(
+            (pan_array.reshape(1, -1), gs_us_array.reshape(len(ms_indexes), -1)), axis=0
+        )
 
-        # mask and reshape pan & MS
-        pan_mask = np.logical_not(common.nan_equals(pan_array, pan_im.nodata))
-        ms_mask = np.logical_not(common.nan_equals(ms_array, ms_im.nodata)).all(axis=0)
-        mask = pan_mask & ms_mask
-        pan_array_ = pan_array[mask].reshape(1, -1)
-        ms_array_ = ms_array[:, mask].reshape(len(ms_indexes), -1)
+        # reverse the GS transform to find the pan sharpened MS bands
+        ms_us_array = coeffs[1:] @ gs_us_array
+        # add the forward transform subtracted means back
+        ms_us_array += means[1:].reshape(-1, 1)
+        ms_us_array = ms_us_array.reshape(len(ms_indexes), tile_win.height, tile_win.width)
 
-        # pan-sharpen masked data and write into output mask area
-        out_array_ = self._process_tile_array(pan_array_, ms_array_, **params)
-        out_array_ = common.convert_array_dtype(out_array_, out_im.dtypes[0])
-        out_array = np.full(ms_array.shape, fill_value=out_im.nodata or 0, dtype=out_im.dtypes[0])
-        out_array[:, mask] = out_array_
+        # convert the dtype, and nodata value if necessary
+        mask = common.nan_equals(ms_us_array, self._working_nodata)
+        ms_us_array = common.convert_array_dtype(ms_us_array, out_im.dtypes[0])
+        if out_im.nodata is not None and not common.nan_equals(out_im.nodata, self._working_nodata):
+            ms_us_array[mask] = out_im.nodata
 
-        # write pan-sharpened tile
+        # write the pan-sharpened tile
         with self._out_lock:
-            out_im.write(out_array, window=tile_win)
+            out_im.write(ms_us_array, window=tile_win)
             if write_mask:
                 out_im.write_mask(mask, window=tile_win)
 
@@ -549,7 +456,7 @@ class PanSharpen:
         The pan-sharpened image is created on the panchromatic pixel grid.  Pan-sharpened image
         bounds are the intersection of the panchromatic and multispectral image bounds.
 
-        Pan-sharpening consists of two steps, both of which operate tile-by-tile:
+        Pan-sharpening consists of two steps, both of which process image tiles concurrently:
 
         1. Derive the Gram-Schmidt parameters from image statistics.
         2. Generate the pan-sharpened image.
@@ -565,8 +472,13 @@ class PanSharpen:
         :param weights:
             Multi-spectral to panchromatic weights (≥0).  If set to ``None`` (the default),
             weights are estimated from the images.
+
+            .. deprecated:: 0.8.0
+
+                This parameter has no effect and will be removed in a future release.
+
         :param interp:
-            Interpolation method for upsampling the multispectral image.
+            Interpolation method for upsampling the Gram-Schmidt bands.
         :param write_mask:
             Mask valid pan-sharpened pixels with an internal mask (``True``), or with a nodata
             value based on ``dtype`` (``False``). An internal mask helps remove nodata noise
@@ -597,6 +509,13 @@ class PanSharpen:
             step. Can be set to a sequence of two argument dictionaries that define a custom
             `tqdm <https://tqdm.github.io/docs/tqdm/>`_ bar for each step.
         """
+        if weights:
+            warnings.warn(
+                "The 'weights' parameter has no effect.  It is deprecated and will be removed in a "
+                "future release.",
+                category=FutureWarning,
+                stacklevel=2,
+            )
         # set up progress bars
         if progress is True:
             progress = [
@@ -607,7 +526,6 @@ class PanSharpen:
             progress = [dict(disable=True, leave=False)] * 2
 
         exit_stack = ExitStack()
-        interp = Interp(interp).to_rio()
         with exit_stack:
             exit_stack.enter_context(common.suppress_no_georef())
 
@@ -622,10 +540,8 @@ class PanSharpen:
             pan_im = exit_stack.enter_context(common.OpenRaster(self._pan_file, 'r'))
             ms_im = exit_stack.enter_context(common.OpenRaster(self._ms_file, 'r'))
 
-            # validate indexes and weights
-            ms_indexes, weights = self._validate_pan_ms_params(
-                pan_im, ms_im, pan_index, ms_indexes, weights
-            )
+            # validate indexes
+            ms_indexes = self._validate_indexes(pan_im, ms_im, pan_index, ms_indexes)
 
             # open output image & resolve write_mask
             dtype = dtype or ms_im.dtypes[0]
@@ -646,16 +562,18 @@ class PanSharpen:
             # copy colorinterp from MS to output
             out_im.colorinterp = [ms_im.colorinterp[mi - 1] for mi in ms_indexes]
 
-            # find pan-sharpening parameters from image stats
-            means, cov = self._get_stats(pan_im, ms_im, pan_index, ms_indexes, progress[0])
-            params = self._get_params(means, cov, weights)
-
-            # open pan & upsampled MS WarpedVRTs that lie on the pan resolution grid, and have
-            # common bounds
-            pan_im = exit_stack.enter_context(WarpedVRT(pan_im, **self._profiles['pan_to_pan']))
-            ms_im = exit_stack.enter_context(
-                WarpedVRT(ms_im, **self._profiles['ms_to_pan'], resampling=interp),
+            # open MS and downsampled pan datasets on the MS grid
+            pan_ds_im = exit_stack.enter_context(
+                WarpedVRT(pan_im, **self._profiles['pan_to_ms'], resampling=Resampling.average)
             )
+            ms_im = exit_stack.enter_context(WarpedVRT(ms_im, **self._profiles['ms_to_ms']))
+
+            # find the GS coefficients
+            means, cov = self._get_stats(pan_ds_im, ms_im, pan_index, ms_indexes, progress[0])
+            coeffs = self._get_coeffs(cov)
+
+            # open the pan dataset on its own grid
+            pan_im = exit_stack.enter_context(WarpedVRT(pan_im, **self._profiles['pan_to_pan']))
 
             # pan-sharpen tiles in a thread pool (with each pool thread's BLAS / OpenMP pools
             # limited to 1 thread)
@@ -667,17 +585,20 @@ class PanSharpen:
                 executor.submit(
                     self._process_tile,
                     pan_im,
+                    pan_ds_im,
                     ms_im,
                     tile_win,
                     pan_index,
                     ms_indexes,
                     out_im,
+                    interp,
                     write_mask,
-                    **params,
+                    means,
+                    coeffs,
                 )
                 # empirically, a block_shape of (512, 1024) gives the best overall performance &
                 # memory usage
-                for tile_win in common.block_windows(out_im, block_shape=(512, 1024))
+                for tile_win in common.block_windows(out_im, block_shape=self._process_block_shape)
             ]
 
             pbar = exit_stack.enter_context(tqdm(**progress[1], total=len(futures)))
@@ -686,7 +607,7 @@ class PanSharpen:
                     future.result()
                 except Exception as ex:
                     executor.shutdown(wait=False, cancel_futures=True)
-                    raise RuntimeError('Could not process tile.') from ex
+                    raise RuntimeError('Could not pan sharpen tile.') from ex
                 pbar.update()
             pbar.refresh()
 
