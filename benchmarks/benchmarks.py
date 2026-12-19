@@ -102,7 +102,7 @@ def ngi_bench_params() -> dict[str, Any]:
     )
 
 
-def odm_bench_func() -> dict[str, Any]:
+def odm_bench_func():
     """Benchmarking func() to orthorectify a drone image."""
     odm_path = src_path.joinpath('odm')
     im_file = odm_path.joinpath("images/100_0005_0140.JPG")
@@ -198,7 +198,7 @@ def rpc_bench_params() -> dict[str, Any]:
     )
 
 
-def pan_sharp_bench_func() -> dict[str, Any]:
+def pan_sharp_bench_func():
     """Benchmarking func() to pan sharpen simulated pan / MS drone images."""
     src_file = src_path.joinpath('odm/images/100_0005_0140.JPG')
     postfix = '_untiled' if untiled_src_files else ''
@@ -245,8 +245,7 @@ def pan_sharp_bench_params() -> dict[str, Any]:
         'sharpen',
         'PanSharpen._get_stats',
         'get_tile_stats',
-        'PanSharpen._get_params',
-        'PanSharpen._process_tile_array',
+        'PanSharpen._get_coeffs',
         'PanSharpen._process_tile',
         'PanSharpen.process',
     ]
