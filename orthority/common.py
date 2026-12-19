@@ -691,12 +691,9 @@ def _bench_func(
 
     mem_info = proc.memory_full_info()
     io_info = proc.io_counters()
-    proc.threads()
     func_stats = yappi.get_func_stats(filter_callback=filter_callback)
     func_stats = func_stats.strip_dirs().sort('ttot', 'desc')
-    # TODO: a functools.partial func does not have a __name__ attribute. make name
-    #  required rather than obscure logic for getting an auto one?
-    name = name or func.__name__
+    name = name or str(func)
     ttl_cpu_times = sum(cpu_times)
     ttl_wall_times = sum(wall_times)
 
