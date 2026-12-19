@@ -96,6 +96,7 @@ class Interp(_StrChoiceEnum):
     def to_cv(self) -> int:
         """Convert to OpenCV interpolation type."""
         name_to_cv = dict(
+            # TODO: cv2.INTER_AREA is treated as cv2.INTER_LINEAR in cv2.remap()
             average=cv2.INTER_AREA,
             bilinear=cv2.INTER_LINEAR,
             cubic=cv2.INTER_CUBIC,

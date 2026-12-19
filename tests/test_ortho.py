@@ -1081,6 +1081,7 @@ def test_process_colorinterp(
     """Test ``Ortho.process()`` copies ``colorinterp`` from source to ortho."""
     ortho = Ortho(ms_float_src_file, float_utm34n_dem_file, pinhole_camera, utm34n_crs, dem_band=1)
     ortho_file = tmp_path.joinpath('test_ortho.tif')
+    # use deflate compression as JPEG forces the colorinterp to RGB
     ortho.process(ortho_file, _dem_resolution, driver=driver, compress=Compress.deflate)
 
     assert ortho_file.exists()
