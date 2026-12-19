@@ -1595,41 +1595,14 @@ def test_sharpen_ms_index_error(sharpen_cli_str: str, tmp_path: Path, runner: Cl
     assert '--ms-index' in result.output and 'out of range' in result.output
 
 
-def test_sharpen_weight(sharpen_cli_str: str, tmp_path: Path, runner: CliRunner):
-    """Test ``oty sharpen`` --weight sets MS to pan weights by comparing output images sharpened
-    with different weights.
-    """
-    out_filenames = ['pan_sharp1.tif', 'pan_sharp2.tif']
-    weight_strs = [
-        '--ms-index 1 --ms-index 2 --weight 1 --weight 1',
-        '--ms-index 1 --ms-index 2 --weight 1 --weight 2',
-    ]
-    out_arrays = []
-    for out_filename, weight_str in zip(out_filenames, weight_strs, strict=True):
-        out_file = tmp_path.joinpath(out_filename)
-        cli_str = sharpen_cli_str + f' --out-file {out_file} {weight_str}'
-        result = runner.invoke(cli, cli_str.split())
-        assert result.exit_code == 0, result.output
-        assert out_file.exists()
-
-        with rio.open(out_file, 'r') as im:
-            out_arrays.append(im.read())
-
-    assert np.any(out_arrays[0] != out_arrays[1])
-
-
-def test_sharpen_weight_error(sharpen_cli_str: str, tmp_path: Path, runner: CliRunner):
-    """Test ``oty sharpen`` raises an error when the --weight's are invalid."""
+def test_sharpen_weight_warning(sharpen_cli_str: str, tmp_path: Path, runner: CliRunner):
+    """Test ``oty sharpen`` --weight prints a warning."""
     out_file = tmp_path.joinpath('pan_sharp.tif')
-    cli_str = sharpen_cli_str + f' --out-file {out_file} --weight 1 --weight 1'
+    cli_str = sharpen_cli_str + f' --out-file {out_file} --ms-index 1 --weight 1'
     result = runner.invoke(cli, cli_str.split())
-    assert result.exit_code != 0, result.output
-    assert 'weights' in result.output and 'same number' in result.output
-
-    cli_str = sharpen_cli_str + f' --out-file {out_file} --weight 1 --weight -1'
-    result = runner.invoke(cli, cli_str.split())
-    assert result.exit_code != 0, result.output
-    assert 'Weight values' in result.output
+    assert result.exit_code == 0, result.output
+    assert out_file.exists()
+    assert 'no effect' in result.output
 
 
 def test_sharpen_interp(sharpen_cli_str: str, tmp_path: Path, runner: CliRunner):
