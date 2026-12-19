@@ -40,6 +40,7 @@ import cv2
 import fsspec
 import numpy as np
 import rasterio as rio
+from affine import Affine
 from fsspec.core import OpenFile
 from fsspec.implementations.local import LocalFileSystem
 from rasterio.crs import CRS
@@ -76,7 +77,7 @@ _default_out_config = dict(
 
 @contextmanager
 def suppress_no_georef():
-    """Context manager to suppress Rasterio's NotGeoreferencedWarning."""
+    """Context manager to suppress Rasterio's NotGeoreferencedWarning. Not thread-safe."""
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', category=NotGeoreferencedWarning)
         yield
@@ -429,6 +430,7 @@ def create_profile(
     # set creation options
     if len(creation_options) == 0:
         # configure compression
+        # TODO: conda-forge rasterio 1.5.2 raises errors with JPEG compression and >4 bands
         if compress is None:
             compress = Compress.jpeg if dtype == 'uint8' else Compress.deflate
         else:
@@ -595,6 +597,8 @@ def limit_blas_omp_threads(limits=None, user_api=None):
 
     Based on https://github.com/joblib/threadpoolctl/issues/208#issuecomment-4745983423.
     """
+    # TODO: use the latest threadpoolctl release with get_cached_controller() &
+    # ThreadpoolController.limit_in_work_thread()
     # force NumPy's BLAS to load its OpenMP DLL(s) so these can be found by threadpoolctl (for
     # conda-forge NumPy on Windows)
     a = np.ones((3, 3))
@@ -690,6 +694,8 @@ def _bench_func(
     proc.threads()
     func_stats = yappi.get_func_stats(filter_callback=filter_callback)
     func_stats = func_stats.strip_dirs().sort('ttot', 'desc')
+    # TODO: a functools.partial func does not have a __name__ attribute. make name
+    #  required rather than obscure logic for getting an auto one?
     name = name or func.__name__
     ttl_cpu_times = sum(cpu_times)
     ttl_wall_times = sum(wall_times)
@@ -728,7 +734,7 @@ def _bench_func(
     print('\n', flush=True)
 
     if write_pstat:
-        bench_path = Path(getsourcefile(func)).parent
+        bench_path = Path(getsourcefile(getattr(func, 'func', func))).parent
         yappi.get_func_stats().save(bench_path.joinpath(f'{name.lower()}.pstat'), type='pstat')
     yappi.clear_stats()
 
@@ -785,3 +791,56 @@ def run_benchmarks(params: Sequence[dict[str, Any]]) -> None:
     print(f'Current git commit: {git_rev}\n', flush=True)
     for param in params:
         bench_func(**param)
+
+
+class MemoryDataset(DatasetReaderBase):
+    """Read-only dataset wrapper for a NumPy array that avoids copying.
+
+    Adapted from :class:`rasterio._io.MemoryDataset`.
+    """
+
+    def __init__(
+        self,
+        array: np.ndarray,
+        crs: CRS | None = None,
+        transform: Affine | None = None,
+        **kwargs,
+    ):
+        if array.ndim < 2:
+            raise ValueError("'array' must have 2 or more dimensions")
+        # keep a reference to the array so it is not deleted before the dataset goes out
+        # of scope
+        self._array = array
+        array_info = array.__array_interface__
+
+        gdal_dtype = array.dtype.name.capitalize()
+        if array.dtype.name == 'uint8':
+            gdal_dtype = 'Byte'
+        elif array.dtype.name == 'int8':
+            gdal_dtype = 'SByte'
+
+        mem_info = {
+            'DATAPOINTER': array_info['data'][0],
+            'PIXELS': array.shape[-1],
+            'LINES': array.shape[-2],
+            'BANDS': array.shape[0] if array.ndim == 3 else 1,
+            'DATATYPE': gdal_dtype,
+        }
+        if crs:
+            crs_str = crs.to_wkt().replace('"', '\\"')
+            crs_str = f'"{crs_str}"'
+            mem_info.update(SPATIALREFERENCE=crs_str)
+        if transform:
+            mem_info.update(GEOTRANSFORM='/'.join(map(str, transform.to_gdal())))
+        if strides := array_info.get('strides'):
+            mem_info.update(
+                BANDOFFSET=strides[0] if len(strides == 3) else 0,
+                LINEOFFSET=strides[-2],
+                PIXELOFFSET=strides[-1],
+            )
+
+        mem_name = ','.join(f'{k}={v}' for k, v in mem_info.items())
+        mem_name = f'MEM:::{mem_name}'
+
+        with rio.Env(GDAL_MEM_ENABLE_OPEN=True):
+            super().__init__(mem_name, **kwargs)
