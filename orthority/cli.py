@@ -1028,7 +1028,7 @@ def rpc(
     default=PanSharpen._default_alg_config['weights'],
     show_default='auto',
     callback=_weights_cb,
-    help='Multispectral to panchromatic weights (≥0).',
+    help='Multispectral to panchromatic weights (≥0). (DEPRECATED: no effect.)',
 )
 @click.option(
     '-i',
@@ -1094,7 +1094,7 @@ def sharpen(
     **kwargs,
 ) -> None:
     """
-    Increase the resolution of a multispectral image to that of a panchromatic image using the
+    Increase the resolution of a multispectral image to that of a panchromatic image using a
     Gram-Schmidt pan-sharpening method.
 
     Panchromatic and multispectral image bounds should overlap if they are georeferenced. If one
@@ -1105,9 +1105,7 @@ def sharpen(
     with :option:`--out-file <oty-sharpen --out-file>`.  These are the only required options.
 
     A subset of multispectral bands for sharpening can be specified with :option:`--ms-index
-    <oty-sharpen --ms-index>`.  Multispectral to panchromatic weights are estimated from the
-    images by default.  User values can be provided with :option:`--weight <oty-sharpen
-    --weight>`.  There should be as many weights as multispectral bands.
+    <oty-sharpen --ms-index>`.
     """
     # open pan & ms files
     try:

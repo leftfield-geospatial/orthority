@@ -50,13 +50,13 @@ class PanSharpen:
     Increases the resolution of a multispectral image to that of a panchromatic image, using a
     Gram-Schmidt approach.
 
+    Pan and multispectral image bounds should overlap if they are georeferenced. If one or both of
+    the images are not georeferenced, they are assumed to having matching bounds.
+
     Gram-Schmidt coefficients are derived from the covariance of the downsampled pan, and
     multispectral bands.  Gram-Schmidt transformed multispectral bands are then upsampled to the pan
     resolution, the full resolution pan inserted, and the transform reversed to produce the
     pan-sharpened multispectral bands.
-
-    Pan and multispectral image bounds should overlap if they are georeferenced. If one or both of
-    the images are not georeferenced, they are assumed to having matching bounds.
 
     :param pan_file:
         Panchromatic image. Can be a path or URI string, an :class:`~fsspec.core.OpenFile` object in
@@ -470,7 +470,7 @@ class PanSharpen:
             Indexes of the multispectral bands to use (1-based).  If set to ``None`` (the default),
             all non-alpha multispectral bands are used.
         :param weights:
-            Multi-spectral to panchromatic weights (≥0).  If set to ``None`` (the default),
+            Multispectral to panchromatic weights (≥0).  If set to ``None`` (the default),
             weights are estimated from the images.
 
             .. deprecated:: 0.8.0

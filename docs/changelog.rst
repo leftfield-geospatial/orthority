@@ -1,6 +1,32 @@
 Changelog
 =========
 
+Unreleased changes
+------------------
+
+Breaking changes
+~~~~~~~~~~~~~~~~
+
+- The ``PanSharpen`` Gram-Schmidt method has been changed to improve numerical stability and spectral accuracy.  Pan-sharpened files are likely to differ slightly from those produced by previous versions.
+
+Deprecations
+~~~~~~~~~~~~
+
+- The ``PanSharpen.process()`` ``weights`` parameter, and ``oty sharpen`` ``--weights`` CLI option are deprecated and no longer used.
+
+Features
+~~~~~~~~
+
+
+Fixes
+~~~~~
+
+- The new pan sharpening method produces similar results irrespective of the ordering of multispectral bands (`#37 <https://github.com/leftfield-geospatial/orthority/issues/37>`__).
+
+Packaging
+~~~~~~~~~
+
+
 v0.7.0 - 2026-08-19
 -------------------
 
