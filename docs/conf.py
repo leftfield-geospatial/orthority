@@ -25,6 +25,8 @@ exclude_patterns = ['_build', 'scripts']
 
 # -- Options for HTML output -------------------------------------------------
 html_theme = 'furo'
+html_title = f'Orthority {__version__}'
+
 html_theme_options = {
     # copied from https://github.com/pradyunsg/furo/blob/main/docs/conf.py
     'footer_icons': [
@@ -48,7 +50,7 @@ html_theme_options = {
 autodoc_member_order = 'bysource'
 autodoc_typehints = 'description'
 
-# -- Options for intersphinx ---------------------------------------------------
+# -- Options for intersphinx -------------------------------------------------
 intersphinx_mapping = {
     'python': ('https://docs.python.org/3', None),
     'numpy': ('https://numpy.org/doc/stable', None),
@@ -58,11 +60,11 @@ intersphinx_mapping = {
     'affine': ('https://affine.readthedocs.io/en/latest/', None),
 }
 
-# -- Options for pygments -----------------------------------------------------
+# -- Options for pygments ----------------------------------------------------
 highlight_language = 'none'
 
-# -- Options for autosectionlabel ----------------------------------------------------
+# -- Options for autosectionlabel --------------------------------------------
 autosectionlabel_prefix_document = True
 
-# -- Options for linkcheck ----------------------------------------------------
+# -- Options for linkcheck ---------------------------------------------------
 linkcheck_ignore = ['https://exiftool.sourceforge.net/*', '../../cli/*']
