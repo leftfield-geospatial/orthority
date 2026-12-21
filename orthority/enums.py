@@ -12,9 +12,6 @@
 #
 # You should have received a copy of the GNU Affero General Public License along with Orthority.
 # If not, see <https://www.gnu.org/licenses/>.
-
-from __future__ import annotations
-
 from enum import Enum
 
 import cv2

@@ -15,8 +15,6 @@
 
 """Camera models for projecting between 3D world and 2D pixel coordinates."""
 
-from __future__ import annotations
-
 import logging
 import warnings
 from abc import ABC, abstractmethod

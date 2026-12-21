@@ -12,9 +12,8 @@
 #
 # You should have received a copy of the GNU Affero General Public License along with Orthority.
 # If not, see <https://www.gnu.org/licenses/>.
-"""Camera model fitting and refinement."""
 
-from __future__ import annotations
+"""Camera model fitting and refinement."""
 
 import logging
 import warnings

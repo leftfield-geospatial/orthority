@@ -15,8 +15,6 @@
 
 """Orthorectification using DEM and camera model input."""
 
-from __future__ import annotations
-
 import logging
 import os
 import threading

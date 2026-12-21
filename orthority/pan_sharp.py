@@ -12,9 +12,8 @@
 #
 # You should have received a copy of the GNU Affero General Public License along with Orthority.
 # If not, see <https://www.gnu.org/licenses/>.
-"""Pan-sharpening."""
 
-from __future__ import annotations
+"""Pan-sharpening."""
 
 import logging
 import os

@@ -15,8 +15,6 @@
 
 """Utility functions for internal use."""
 
-from __future__ import annotations
-
 import logging
 import os
 import posixpath

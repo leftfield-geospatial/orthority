@@ -15,8 +15,6 @@
 
 """Factories for creating camera models from parameter files and dictionaries."""
 
-from __future__ import annotations
-
 import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
