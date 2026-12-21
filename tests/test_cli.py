@@ -12,9 +12,6 @@
 #
 # You should have received a copy of the GNU Affero General Public License along with Orthority.
 # If not, see <https://www.gnu.org/licenses/>.
-
-from __future__ import annotations
-
 import logging
 import shutil
 import tracemalloc
@@ -1070,9 +1067,7 @@ def test_exif_source_error(
     )
 
 
-def test_exif_source_not_found_error(
-    ngi_image_file: Path, ngi_dem_file: Path, tmp_path: Path, runner: CliRunner
-):
+def test_exif_source_not_found_error(ngi_dem_file: Path, tmp_path: Path, runner: CliRunner):
     """Test ``oty exif`` raises an error with a non-existing source image."""
     src_file = 'unknown.tif'
     cli_str = f'exif --dem {ngi_dem_file} --out-dir {tmp_path} {src_file}'
@@ -1166,7 +1161,7 @@ def test_exif_lla_crs(
         out_dir = tmp_path.joinpath(str(i))
         out_dir.mkdir()
         cli_str = (
-            f'exif --dem {odm_dem_file} --out-dir {out_dir} --res 5 --crs {odm_crs}+3855 '
+            f'exif --dem {odm_dem_file} --out-dir {out_dir} --res {res} --crs {odm_crs}+3855 '
             f'--lla-crs {lla_crs} {odm_image_file}'
         )
 
@@ -1181,6 +1176,47 @@ def test_exif_lla_crs(
 
     # compare ortho bounds
     assert ortho_bounds[1] != pytest.approx(ortho_bounds[0], abs=res / 2)
+
+
+@pytest.mark.parametrize(
+    'rpy_gains, rpy_offsets',
+    # change rpy_gains & rpy_offsets from their defaults, one at a time
+    [((1.1, 1.1, 1.1), (0, 90, 0)), ((1, 1, 1), (10, 100, 10))],
+)
+def test_exif_rpy_gains_offsets(
+    odm_image_file: Path,
+    odm_dem_file: Path,
+    tmp_path: Path,
+    runner: CliRunner,
+    rpy_gains: tuple[float, float, float],
+    rpy_offsets: tuple[float, float, float],
+):
+    """Test ``oty exif`` ``--rpy-gains`` and ``--rpy-offsets`` by comparing orthos created with
+    default and user values.
+    """
+    res = 5
+    ref_cli_str = f'exif --dem {odm_dem_file} --res {res} {odm_image_file}'
+    rpy_gains_str = ' '.join(map(str, rpy_gains))
+    rpy_offsets_str = ' '.join(map(str, rpy_offsets))
+    test_cli_str = ref_cli_str + f' --rpy-gains {rpy_gains_str} --rpy-offsets {rpy_offsets_str}'
+
+    ortho_bounds = []
+    for i, cli_str in enumerate([ref_cli_str, test_cli_str]):
+        # create ortho
+        out_dir = tmp_path.joinpath(str(i))
+        out_dir.mkdir()
+        cli_str += f' --out-dir {out_dir}'
+
+        result = runner.invoke(cli, cli_str.split())
+        assert result.exit_code == 0, result.output
+        ortho_files = [*out_dir.glob('*_ORTHO.tif')]
+        assert len(ortho_files) == 1
+
+        # read ortho bounds
+        with rio.open(ortho_files[0], 'r') as im:
+            ortho_bounds.append(im.bounds)
+
+    assert ortho_bounds[1] != pytest.approx(ortho_bounds[0], abs=res)
 
 
 def test_odm_dataset_dir(
@@ -1822,7 +1858,6 @@ def test__frame_mult_camera(
     mult_ext_param_dict: dict,
     utm34n_crs: str,
     tmp_path: Path,
-    runner: CliRunner,
 ):
     """Test the _ortho backend with multiple camera ID interior & exterior parameters."""
     # note that this test, and those below, basically duplicate similarly named tests in
@@ -1857,7 +1892,6 @@ def test__frame_single_camera(
     opk: tuple,
     utm34n_crs: str,
     tmp_path: Path,
-    runner: CliRunner,
 ):
     """Test the _ortho backend with an exterior parameter camera ID of ``None`` and a single set of
     interior parameters.
@@ -1887,7 +1921,6 @@ def test__frame_filename_not_found_error(
     opk: tuple,
     utm34n_crs: str,
     tmp_path: Path,
-    runner: CliRunner,
 ):
     """Test the _ortho backend raises an error when there are no exterior parameters for the
     source image.
@@ -1917,7 +1950,6 @@ def test__frame_camera_not_found_error(
     opk: tuple,
     utm34n_crs: str,
     tmp_path: Path,
-    runner: CliRunner,
 ):
     """Test the _ortho backend raises an error when there are no interior parameters for the
     exterior parameter camera ID.
@@ -1950,7 +1982,6 @@ def test__frame_mult_camera_no_camera_error(
     opk: tuple,
     utm34n_crs: str,
     tmp_path: Path,
-    runner: CliRunner,
 ):
     """Test the _ortho backend raises an error when the exterior parameter camera ID is ``None`` and
     there are multiple sets of interior parameters.
