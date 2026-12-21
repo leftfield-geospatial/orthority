@@ -25,8 +25,11 @@ import fsspec
 import numpy as np
 import pytest
 import rasterio as rio
+from affine import Affine
+from rasterio.crs import CRS
 from rasterio.enums import MaskFlags, PhotometricInterp
 from rasterio.errors import NotGeoreferencedWarning
+from rasterio.transform import from_origin
 from threadpoolctl import threadpool_limits
 
 from orthority import common
@@ -805,3 +808,20 @@ def test_limit_blas_omp_threads():
     finally:
         # revert to starting values
         threadpool_limits(start_info)
+
+
+def test_memory_dataset():
+    """Test ``MemoryDataset``."""
+    crs = CRS.from_epsg(3857)
+    transform = from_origin(10, 20, 5, 5)
+    shape = (3, 5, 20)
+    dtype = 'float32'
+    array = np.arange(np.prod(shape), dtype=dtype).reshape(*shape)
+
+    with common.MemoryDataset(array, crs=crs, transform=transform) as ds:
+        assert ds.crs == crs
+        assert ds.transform == transform
+        assert ds.dtypes[0] == dtype
+
+        test_array = ds.read()
+        assert (test_array == array).all()
