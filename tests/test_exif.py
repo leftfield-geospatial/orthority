@@ -12,9 +12,6 @@
 #
 # You should have received a copy of the GNU Affero General Public License along with Orthority.
 # If not, see <https://www.gnu.org/licenses/>.
-
-from __future__ import annotations
-
 from pathlib import Path
 
 import fsspec
@@ -38,6 +35,7 @@ def test_odm_image(odm_image_file: Path):
         'tag_im_size',
         'lla',
         'rpy',
+        'tag_rpy',
         'dewarp',
         'orientation',
     ]:
@@ -63,6 +61,7 @@ def test_exif_image(exif_image_file: Path):
         assert getattr(exif, attr) is not None
 
     assert exif.rpy is None
+    assert exif.tag_rpy is None
 
 
 def test_ngi_image(ngi_image_file: Path):
@@ -79,6 +78,7 @@ def test_ngi_image(ngi_image_file: Path):
         'tag_im_size',
         'lla',
         'rpy',
+        'tag_rpy',
         'sensor_size',
         'dewarp',
         'orientation',

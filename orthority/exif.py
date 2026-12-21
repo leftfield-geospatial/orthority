@@ -15,8 +15,6 @@
 
 """EXIF / XMP image tag decoding and reading."""
 
-from __future__ import annotations
-
 import logging
 import warnings
 from collections.abc import Sequence
@@ -141,7 +139,8 @@ class Exif:
             f'\nSensor size: {self.sensor_size}'
             f'\nOrientation: {self.orientation}'
             f'\nLatitude, longitude, altitude: {lla_str}'
-            f'\nRoll, pitch, yaw: {rpy_str}'
+            f'\nStd convention roll, pitch, yaw: {rpy_str}'
+            f'\nTagged roll, pitch, yaw: {rpy_str}'
             f'\nDewarp: {dewarp_str}'
         )
 
@@ -239,8 +238,18 @@ class Exif:
         return self._get_xmp_lla() or self._get_exif_lla()
 
     @cached_property
+    def tag_rpy(self) -> tuple[float, float, float] | None:
+        """Tagged (roll, pitch, yaw) camera/gimbal angles in degrees."""
+        for xmp_schema in _xmp_schemas.values():
+            if len(set(xmp_schema['rpy_keys']).intersection(self._xmp_dict.keys())) == 3:
+                return tuple([float(self._xmp_dict[key]) for key in xmp_schema['rpy_keys']])
+        return None
+
+    @cached_property
     def rpy(self) -> tuple[float, float, float] | None:
-        """(roll, pitch, yaw) camera/gimbal angles in degrees."""
+        """`Standard convention
+        <https://support.pix4d.com/hc/en-us/articles/202558969#Yaw,%20Pitch,%20Roll%20definition>`__
+        (roll, pitch, yaw) camera/gimbal angles in degrees."""
         for xmp_schema in _xmp_schemas.values():
             if len(set(xmp_schema['rpy_keys']).intersection(self._xmp_dict.keys())) == 3:
                 rpy = np.array([float(self._xmp_dict[key]) for key in xmp_schema['rpy_keys']])
