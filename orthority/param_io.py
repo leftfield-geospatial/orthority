@@ -15,8 +15,6 @@
 
 """Parameter file IO and conversions."""
 
-from __future__ import annotations
-
 import csv
 import json
 import logging
@@ -182,14 +180,32 @@ def _read_exif_int_param(exif: Exif) -> dict[str, dict[str, Any]]:
 
 
 def _read_exif_ext_param(
-    exif: Exif, crs: str | CRS, lla_crs: str | CRS
+    exif: Exif,
+    crs: str | CRS,
+    lla_crs: str | CRS,
+    rpy_gains: tuple[float, float, float] | None = None,
+    rpy_offsets: tuple[float, float, float] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Read exterior parameters from an Exif object."""
     if not exif.lla:
         raise ParamError(f"No latitude, longitude & altitude tags in '{exif.filename}'.")
-    if not exif.rpy:
+    if not exif.tag_rpy:
         raise ParamError(f"No camera / gimbal roll, pitch & yaw tags in '{exif.filename}'.")
-    rpy = tuple(np.radians(exif.rpy).tolist())
+
+    if rpy_gains is None and rpy_offsets is None:
+        # use the standard convention (schema adjusted) rpy values
+        rpy = exif.rpy
+    elif rpy_gains is not None and rpy_offsets is not None:
+        # apply user rpy_gains / rpy_offsets to the tagged rpy values
+        rpy = np.array(exif.tag_rpy)
+        rpy *= np.array(rpy_gains)
+        rpy += np.array(rpy_offsets)
+    else:
+        raise ParamError(
+            "Either both or neither of 'rpy_gains' and 'rpy_offsets' should be supplied."
+        )
+
+    rpy = tuple(np.radians(rpy).tolist())
     opk = _rpy_to_opk(rpy, exif.lla, crs, lla_crs=lla_crs)
     xyz = transform(lla_crs, crs, [exif.lla[1]], [exif.lla[0]], [exif.lla[2]])
     xyz = tuple([coord[0] for coord in xyz])
@@ -748,11 +764,10 @@ def _rpy_to_opk(
     Convert (roll, pitch, yaw) to (omega, phi, kappa) angles for a given CRS.
 
     Coordinate conventions are as `defined by Pix4D
-    <https://data.pix4d.com/misc/KB/documents
-    /Pix4D_Yaw_Pitch_Roll_Omega_to_Phi_Kappa_angles_and_conversion.pdf>`__ Note this conversion
-    assumes ``crs`` is orthogonal and uniform scale (cartesian) in the vicinity of ``lla``.
-    ``crs`` should be conformal, and have its central meridian(s) close to ``lla`` for this
-    assumption to be accurate.
+    <https://data.pix4d.com/misc/KB/documents/Pix4D_Yaw_Pitch_Roll_Omega_to_Phi_Kappa_angles_and_conversion.pdf>`__
+    Note this conversion assumes ``crs`` is orthogonal and uniform scale (cartesian) in the vicinity
+    of ``lla``.  ``crs`` should be conformal, and have its central meridian(s) close to ``lla`` for
+    this assumption to be accurate.
 
     :param rpy:
         (roll, pitch, yaw) angles to rotate from body to navigation coordinates (radians).
@@ -1255,9 +1270,15 @@ class ExifReader(FrameReader):
 
     See the :doc:`format documentation <../file_formats/exif_xmp>` for required tags.
 
+    By default, (roll, pitch, yaw) XMP tag values are converted to the `standard convention
+    <https://support.pix4d.com/hc/en-us/articles/202558969#Yaw,%20Pitch,%20Roll%20definition>`__
+    using known gains / offsets for the camera make.  As camera manufacturers are not always
+    consistent with their conventions, these gains / offsets can be overriden by supplying
+    ``rpy_gains`` and ``rpy_offsets`` when necessary.
+
     :param files:
-        File(s) to read as a list of paths or URI strings, :class:`~fsspec.core.OpenFile`
-        objects in binary mode (``'rb'``), or dataset readers.
+        File(s) to read as a list of paths or URI strings, :class:`~fsspec.core.OpenFile` objects in
+        binary mode (``'rb'``), or dataset readers.
     :param crs:
         CRS of the world coordinate system as an EPSG, WKT or proj4 string; or
         :class:`~rasterio.crs.CRS` object.  If set to ``None`` (the default), a UTM CRS will be
@@ -1268,6 +1289,11 @@ class ExifReader(FrameReader):
     :param progress:
         Whether to display a progress bar monitoring the portion of files read.  Can be set to a
         dictionary of arguments for a custom `tqdm <https://tqdm.github.io/docs/tqdm/>`_ bar.
+    :param rpy_gains:
+        Gains to apply to (roll, pitch, yaw) XMP tag values.
+    :param rpy_offsets:
+        Offsets to apply to (roll, pitch, yaw) XMP tag values (degrees).  Applied after
+        ``rpy_gains``.
     """
 
     def __init__(
@@ -1276,9 +1302,14 @@ class ExifReader(FrameReader):
         crs: str | CRS = None,
         lla_crs: str | CRS = _default_lla_crs,
         progress: bool | dict = False,
+        # TODO: allow to be a sequence of len(files)?
+        rpy_gains: tuple[float, float, float] | None = None,
+        rpy_offsets: tuple[float, float, float] | None = None,
         **kwargs,
     ) -> None:
         FrameReader.__init__(self, crs, lla_crs)
+        self._rpy_gains = rpy_gains
+        self._rpy_offsets = rpy_offsets
         files = files if isinstance(files, Iterable) else [files]
         self._exif_dict = self._read_exif(files, progress)
 
@@ -1346,7 +1377,13 @@ class ExifReader(FrameReader):
         ext_param_dict = {}
         for exif in self._exif_dict.values():
             ext_param_dict.update(
-                **_read_exif_ext_param(exif, crs=self._crs, lla_crs=self._lla_crs)
+                **_read_exif_ext_param(
+                    exif,
+                    crs=self._crs,
+                    lla_crs=self._lla_crs,
+                    rpy_gains=self._rpy_gains,
+                    rpy_offsets=self._rpy_offsets,
+                )
             )
         return ext_param_dict
 
