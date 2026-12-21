@@ -12,8 +12,6 @@
 #
 # You should have received a copy of the GNU Affero General Public License along with Orthority.
 # If not, see <https://www.gnu.org/licenses/>.
-from __future__ import annotations
-
 import argparse
 import csv
 import logging
@@ -425,7 +423,6 @@ dem_band_option = click.option(
     '-db',
     '--dem-band',
     type=click.INT,
-    nargs=1,
     default=Ortho._default_alg_config['dem_band'],
     show_default=True,
     help='Index of the DEM band to use (1 based).',
@@ -469,7 +466,6 @@ alpha_option = click.option(
     '-a',
     '--alpha',
     type=click.FloatRange(0, 1),
-    nargs=1,
     default=1,
     show_default=True,
     help='Scaling of the :option:`--no-full-remap` undistorted image: ``0`` includes the largest '
@@ -676,6 +672,23 @@ def frame(
 @full_remap_option
 @alpha_option
 @lla_crs_option
+@click.option(
+    '-rg',
+    '--rpy-gains',
+    nargs=3,
+    type=click.FLOAT,
+    show_default='auto',
+    help='Gains to convert (roll, pitch, yaw) tag values to the standard convention.',
+)
+@click.option(
+    '-ro',
+    '--rpy-offsets',
+    nargs=3,
+    type=click.FLOAT,
+    show_default='auto',
+    help='Offsets to convert (roll, pitch, yaw) tag values to the standard convention (degrees). '
+    'Applied after :option:`--rpy-gains`.',
+)
 @write_mask_option
 @dtype_option
 @compress_option
@@ -691,6 +704,8 @@ def exif(
     full_remap: bool,
     alpha: float,
     lla_crs: rio.CRS,
+    rpy_gains: tuple[float, float, float] | None,
+    rpy_offsets: tuple[float, float, float] | None,
     **kwargs,
 ) -> None:
     """
@@ -699,20 +714,24 @@ def exif(
     SOURCE images can be specified with paths, URIs or path / URI wildcard patterns.
 
     SOURCE image tags should include DewarpData, focal length & sensor size, or 35mm focal length
-    for the interior parameters; and camera position, roll, pitch & yaw for the exterior
-    parameters.  DewarpData is converted to a Brown model if it is present, otherwise a pinhole
-    model is used.  Pinhole approximation and tag value accuracy affect ortho image accuracy.
+    for the interior parameters; and camera position, roll, pitch & yaw for the exterior parameters.
+    DewarpData is converted to a Brown model if it is present, otherwise a pinhole model is used.
+    Pinhole approximation and tag value accuracy affect ortho image accuracy.
 
-    The :option:`--dem <oty-exif --dem>` option is required, except when exporting camera
-    parameters with :option:`--export-params <oty-exif --export-params>`.  If :option:`--crs
-    <oty-exif --crs>` is not supplied, a UTM world / ortho CRS is auto-determined from the camera
-    positions.
+    The :option:`--dem <oty-exif --dem>` option is required, except when exporting camera parameters
+    with :option:`--export-params <oty-exif --export-params>`.  If :option:`--crs <oty-exif --crs>`
+    is not supplied, a UTM world / ortho CRS is auto-determined from the camera positions.
+
+    By default roll, pitch & yaw tag values are converted to the standard convention with known
+    gains and offsets for the camera make.  These gains and offsets can be overridden with
+    :option:`--rpy-gains <oty-exif --rpy-gains>` and :option:`--rpy-offsets <oty-exif
+    --rpy-offsets>` when necessary.
 
     Camera parameters can be exported to Orthority format files with :option:`--export-params
     <oty-exif --export-params>`.
 
-    Ortho images and exported files are placed in the current working directory by default. This
-    can be changed with :option:`--out-dir <oty-exif --out-dir>`.
+    Ortho images and exported files are placed in the current working directory by default. This can
+    be changed with :option:`--out-dir <oty-exif --out-dir>`.
     """
     # set up progress bar args
     tqdm_kwargs = common.get_tqdm_kwargs(desc='Reading parameters', unit='files', leave=False)
@@ -721,7 +740,13 @@ def exif(
     try:
         cameras = FrameCameras.from_images(
             src_files,
-            io_kwargs=dict(crs=crs, lla_crs=lla_crs, progress=tqdm_kwargs),
+            io_kwargs=dict(
+                crs=crs,
+                lla_crs=lla_crs,
+                progress=tqdm_kwargs,
+                rpy_gains=rpy_gains,
+                rpy_offsets=rpy_offsets,
+            ),
             cam_kwargs=dict(distort=full_remap, alpha=alpha),
         )
     except CrsError as ex:
