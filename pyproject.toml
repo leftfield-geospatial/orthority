@@ -14,7 +14,7 @@ dependencies = [
 ]
 authors = [{ name = 'Leftfield Geospatial' }]
 license = 'AGPL-3.0-or-later'
-license-files = ['LICENCSE']
+license-files = ['LICENSE']
 keywords = [
     'orthorectify', 'orthorectification', 'georeference', 'uav', 'drone', 'aerial', 'satellite',
     'exif', 'xmp', 'image', 'rpc', 'pan-sharpen',
