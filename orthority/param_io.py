@@ -1302,7 +1302,6 @@ class ExifReader(FrameReader):
         crs: str | CRS = None,
         lla_crs: str | CRS = _default_lla_crs,
         progress: bool | dict = False,
-        # TODO: allow to be a sequence of len(files)?
         rpy_gains: tuple[float, float, float] | None = None,
         rpy_offsets: tuple[float, float, float] | None = None,
         **kwargs,

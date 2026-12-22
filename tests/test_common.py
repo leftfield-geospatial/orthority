@@ -25,7 +25,6 @@ import fsspec
 import numpy as np
 import pytest
 import rasterio as rio
-from affine import Affine
 from rasterio.crs import CRS
 from rasterio.enums import MaskFlags, PhotometricInterp
 from rasterio.errors import NotGeoreferencedWarning

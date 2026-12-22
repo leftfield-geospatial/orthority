@@ -722,9 +722,10 @@ def exif(
     with :option:`--export-params <oty-exif --export-params>`.  If :option:`--crs <oty-exif --crs>`
     is not supplied, a UTM world / ortho CRS is auto-determined from the camera positions.
 
-    By default roll, pitch & yaw tag values are converted to the standard convention with known
-    gains and offsets for the camera make.  These gains and offsets can be overridden with
-    :option:`--rpy-gains <oty-exif --rpy-gains>` and :option:`--rpy-offsets <oty-exif
+    By default roll, pitch & yaw tag values are converted to the `standard convention
+    <https://support.pix4d.com/hc/en-us/articles/202558969#Yaw,%20Pitch,%20Roll%20definition>`__
+    with known gains and offsets for the camera make.  These gains and offsets can be overridden
+    with :option:`--rpy-gains <oty-exif --rpy-gains>` and :option:`--rpy-offsets <oty-exif
     --rpy-offsets>` when necessary.
 
     Camera parameters can be exported to Orthority format files with :option:`--export-params
