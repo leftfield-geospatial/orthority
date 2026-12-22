@@ -7,7 +7,7 @@ Unreleased changes
 Breaking changes
 ~~~~~~~~~~~~~~~~
 
-- The ``PanSharpen`` Gram-Schmidt method has been changed to improve numerical stability and spectral accuracy.  Pan-sharpened files are likely to differ slightly from those produced by previous versions.
+- The ``PanSharpen`` Gram-Schmidt method has been changed to improve numerical stability and spectral accuracy.  It no longer uses a weighted sum of multispectral bands to approximate the pan band, but rather a downsampled pan when determining the Gram-Schmidt coefficients.  Pan-sharpened files are likely to differ slightly from those produced by previous versions.
 
 Deprecations
 ~~~~~~~~~~~~
@@ -17,6 +17,7 @@ Deprecations
 Features
 ~~~~~~~~
 
+- Add ``--rpy-gains`` & ``--rpy-offsets`` ``oty exif`` CLI options, and ``rpy_gains`` & ``rpy_offsets`` ``ExifReader.__init__()`` parameters.  These allow manufacturer defaults for converting XMP (roll, pitch, yaw) tags to the standard convention to be overriden (`#36 <https://github.com/leftfield-geospatial/orthority/issues/36>`__).
 
 Fixes
 ~~~~~
@@ -25,6 +26,13 @@ Fixes
 
 Packaging
 ~~~~~~~~~
+
+- Increase the minimum supported python version to 3.11.
+
+Documentation
+~~~~~~~~~~~~~
+
+- Update for ``--rpy-gains`` and ``--rpy-offsets``.
 
 
 v0.7.0 - 2026-08-19
