@@ -1,8 +1,8 @@
 Changelog
 =========
 
-Unreleased changes
-------------------
+v0.8.0 - 2026-12-22
+-------------------
 
 Breaking changes
 ~~~~~~~~~~~~~~~~

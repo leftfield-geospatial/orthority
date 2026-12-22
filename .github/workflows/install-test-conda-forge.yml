@@ -29,7 +29,7 @@ jobs:
       - name: Install package
         run: |
           conda info
-          conda install -q orthority>=0.7.0
+          conda install -q orthority>=0.8.0
           conda list
 
       - name: Install OpenCV Linux dependencies
