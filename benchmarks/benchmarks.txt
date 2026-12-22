@@ -1,27 +1,27 @@
-Orthority version: 0.6.1
-Current git commit: 83bdbcc
+Orthority version: 0.8.0
+Current git commit: e30df13
 
 BENCHMARK
 ---------
 Name: NGI
 Computer: INSPIRON-15-700
-Date: 2026-07-10 19:00:44
+Date: 2026-12-22 20:12:24
 Loops: 5
 
 PERFORMANCE
-Mean (std) wall time: 27.524279s (0.364438s)
-Mean (std) CPU time: 121.015625s (0.614919s)
-CPU usage: 54.96%
+Mean (std) wall time: 27.414394s (0.486068s)
+Mean (std) CPU time: 126.453125s (0.666219s)
+CPU usage: 57.66%
 
 MEMORY
-Peak RSS: 2.58GB
-Current RSS: 140MB
-Page faults / sec: 54500.73
+Peak RSS: 2.60GB
+Current RSS: 147MB
+Page faults / sec: 52117.55
 
 IO
-Read count: 72096
-Read bytes: 6.08GB
-Write count: 65956
+Read count: 81167
+Read bytes: 6.12GB
+Write count: 65955
 Write bytes: 4.30GB
 
 THREADS
@@ -32,44 +32,44 @@ Clock type: WALL
 Ordered by: ttot, desc
 
 name                                  ncall  tsub      ttot      tavg      
-ortho.py:352 Ortho._remap_tile        2240   54.77185  382.4972  0.170758
-camera.py:1214 FrameCamera.remap      2240   3.596374  326.3569  0.145695
-camera.py:484 FrameCamera.remap       2240   30.62931  322.7571  0.144088
-cli.py:609 frame                      5      0.013192  137.1919  27.43837
-cli.py:295 _ortho                     5      0.270020  136.7462  27.34924
-ortho.py:491 Ortho.process            5      0.535315  132.6561  26.53121
-camera.py:154 _remap                  4200   0.274936  128.7722  0.030660
-camera.py:108 _per_band_remap         4200   18.67702  128.3642  0.030563
-...py:974 FrameCamera.world_to_pixel  2200   42.38810  82.98094  0.037719
-ortho.py:408 Ortho._remap             5      0.038556  76.81851  15.36370
-camera.py:1175 FrameCamera.read       5      0.000044  28.18586  5.637172
-camera.py:450 FrameCamera.read        5      28.18329  28.18581  5.637163
-common.py:531 build_overviews         5      27.36180  27.36222  5.472444
-ortho.py:242 Ortho._reproject_dem     5      0.000720  23.47585  4.695171
-ortho.py:298 Ortho._mask_dem          5      1.145407  3.472733  0.694547
-ortho.py:128 Ortho._get_init_dem      5      2.671012  2.891855  0.578371
+ortho.py:365 Ortho._remap_tile        2240   42.33346  395.0944  0.176381
+camera.py:1213 FrameCamera.remap      2240   3.334564  334.0915  0.149148
+camera.py:487 FrameCamera.remap       2240   29.84345  330.7541  0.147658
+cli.py:575 frame                      5      0.012450  136.5933  27.31866
+cli.py:259 _ortho                     5      0.272971  136.1404  27.22808
+camera.py:152 _remap                  4200   0.265603  133.0922  0.031689
+camera.py:106 _per_band_remap         4200   18.86817  132.7067  0.031597
+ortho.py:501 Ortho.process            5      0.517813  132.2958  26.45917
+...py:972 FrameCamera.world_to_pixel  2200   44.55959  86.80114  0.039455
+ortho.py:421 Ortho._remap             5      0.036173  78.36235  15.67247
+camera.py:1174 FrameCamera.read       5      0.000036  28.27640  5.655281
+camera.py:456 FrameCamera.read        5      28.27556  28.27637  5.655274
+common.py:509 build_overviews         5      26.64153  26.64193  5.328386
+ortho.py:247 Ortho._reproject_dem     5      0.001022  22.68913  4.537827
+ortho.py:311 Ortho._mask_dem          5      1.098937  3.275817  0.655163
+ortho.py:126 Ortho._get_init_dem      5      2.444460  2.680092  0.536018
 
 
 BENCHMARK
 ---------
 Name: ODM
 Computer: INSPIRON-15-700
-Date: 2026-07-10 19:03:41
+Date: 2026-12-22 20:15:02
 Loops: 5
 
 PERFORMANCE
-Mean (std) wall time: 10.184613s (0.384674s)
-Mean (std) CPU time: 36.709375s (0.403307s)
-CPU usage: 45.05%
+Mean (std) wall time: 9.983390s (0.351403s)
+Mean (std) CPU time: 35.918750s (0.622526s)
+CPU usage: 44.97%
 
 MEMORY
-Peak RSS: 1.43GB
-Current RSS: 132MB
-Page faults / sec: 90358.33
+Peak RSS: 1.44GB
+Current RSS: 141MB
+Page faults / sec: 92408.08
 
 IO
-Read count: 21385
-Read bytes: 580MB
+Read count: 21561
+Read bytes: 582MB
 Write count: 1104
 Write bytes: 29.0MB
 
@@ -81,45 +81,45 @@ Clock type: WALL
 Ordered by: ttot, desc
 
 name                                  ncall  tsub      ttot      tavg      
-ortho.py:352 Ortho._remap_tile        675    17.39109  148.3956  0.219845
-camera.py:1214 BrownCamera.remap      675    0.944476  130.3778  0.193152
-camera.py:484 BrownCamera.remap       675    8.867119  129.4325  0.191752
-...py:974 BrownCamera.world_to_pixel  525    11.36710  83.70410  0.159436
-cli.py:609 frame                      5      0.083252  50.65956  10.13191
-cli.py:295 _ortho                     5      0.113754  50.12956  10.02591
-ortho.py:491 Ortho.process            5      0.081254  37.62164  7.524328
-camera.py:154 _remap                  2525   0.079701  20.45190  0.008100
-camera.py:108 _per_band_remap         2525   4.895109  20.32000  0.008048
-ortho.py:408 Ortho._remap             5      0.015691  20.13419  4.026837
-ortho.py:242 Ortho._reproject_dem     5      0.000634  11.93720  2.387440
-ortho.py:128 Ortho._get_init_dem      5      8.776910  10.64859  2.129718
-common.py:531 build_overviews         5      2.845269  2.845753  0.569151
-ortho.py:298 Ortho._mask_dem          5      0.552588  2.214249  0.442850
-camera.py:1175 BrownCamera.read       5      0.000055  1.139277  0.227855
-camera.py:450 BrownCamera.read        5      1.137097  1.139222  0.227844
+ortho.py:365 Ortho._remap_tile        675    11.86060  145.1636  0.215057
+camera.py:1213 BrownCamera.remap      675    0.884519  128.3427  0.190137
+camera.py:487 BrownCamera.remap       675    8.619802  127.4575  0.188826
+...py:972 BrownCamera.world_to_pixel  525    11.21284  82.75878  0.157636
+cli.py:575 frame                      5      0.065388  49.51318  9.902637
+cli.py:259 _ortho                     5      0.092878  48.90200  9.780401
+ortho.py:501 Ortho.process            5      0.085207  36.13816  7.227631
+camera.py:152 _remap                  2525   0.063320  19.92247  0.007890
+camera.py:106 _per_band_remap         2525   4.668013  19.81290  0.007847
+ortho.py:421 Ortho._remap             5      0.014521  19.41903  3.883807
+ortho.py:247 Ortho._reproject_dem     5      0.000892  11.44283  2.288566
+ortho.py:126 Ortho._get_init_dem      5      9.072586  10.91540  2.183080
+common.py:509 build_overviews         5      2.779679  2.780074  0.556015
+ortho.py:311 Ortho._mask_dem          5      0.536749  2.069797  0.413959
+camera.py:1174 BrownCamera.read       5      0.000053  0.921497  0.184299
+camera.py:456 BrownCamera.read        5      0.920622  0.921444  0.184289
 
 
 BENCHMARK
 ---------
 Name: RPC
 Computer: INSPIRON-15-700
-Date: 2026-07-10 19:04:49
+Date: 2026-12-22 20:16:04
 Loops: 5
 
 PERFORMANCE
-Mean (std) wall time: 28.417067s (0.464279s)
-Mean (std) CPU time: 127.771875s (0.344828s)
-CPU usage: 56.20%
+Mean (std) wall time: 28.331476s (1.011087s)
+Mean (std) CPU time: 129.225000s (3.369985s)
+CPU usage: 57.01%
 
 MEMORY
 Peak RSS: 799MB
-Current RSS: 153MB
-Page faults / sec: 125414.39
+Current RSS: 157MB
+Page faults / sec: 124091.74
 
 IO
-Read count: 83101
-Read bytes: 1.21GB
-Write count: 7208
+Read count: 103513
+Read bytes: 1.30GB
+Write count: 7209
 Write bytes: 432MB
 
 THREADS
@@ -130,44 +130,44 @@ Clock type: WALL
 Ordered by: ttot, desc
 
 name                                  ncall  tsub      ttot      tavg      
-ortho.py:352 Ortho._remap_tile        1080   18.65047  934.4599  0.865241
-camera.py:484 RpcCamera.remap         1080   17.19932  915.0794  0.847296
-..ra.py:606 RpcCamera.world_to_pixel  1005   31.45389  843.1906  0.838996
-cli.py:892 rpc                        5      0.013264  141.7987  28.35975
-cli.py:295 _ortho                     5      0.108170  141.6522  28.33045
-ortho.py:491 Ortho.process            5      0.100870  138.0344  27.60689
-ortho.py:408 Ortho._remap             5      0.027812  120.6476  24.12951
-camera.py:154 _remap                  3005   0.131248  22.57050  0.007511
-camera.py:108 _per_band_remap         3005   9.744265  22.34955  0.007437
-ortho.py:242 Ortho._reproject_dem     5      0.000696  11.67171  2.334342
-camera.py:450 RpcCamera.read          5      3.033767  3.035835  0.607167
-ortho.py:128 Ortho._get_init_dem      5      2.580561  3.001856  0.600371
-common.py:531 build_overviews         5      2.804616  2.805057  0.561011
-ortho.py:298 Ortho._mask_dem          5      0.540103  2.617684  0.523537
+ortho.py:365 Ortho._remap_tile        1080   16.01092  930.2515  0.861344
+camera.py:487 RpcCamera.remap         1080   16.79591  910.8457  0.843376
+..ra.py:609 RpcCamera.world_to_pixel  1005   31.52796  839.6026  0.835425
+cli.py:877 rpc                        5      0.011867  141.3270  28.26539
+cli.py:259 _ortho                     5      0.099663  141.1090  28.22180
+ortho.py:501 Ortho.process            5      0.105203  137.5123  27.50246
+ortho.py:421 Ortho._remap             5      0.026591  120.1674  24.03348
+camera.py:152 _remap                  3005   0.131328  22.65949  0.007541
+camera.py:106 _per_band_remap         3005   9.279937  22.44054  0.007468
+ortho.py:247 Ortho._reproject_dem     5      0.000914  11.53670  2.307339
+camera.py:456 RpcCamera.read          5      3.114512  3.115247  0.623049
+ortho.py:126 Ortho._get_init_dem      5      2.498689  2.944646  0.588929
+ortho.py:311 Ortho._mask_dem          5      0.531852  2.769747  0.553949
+common.py:509 build_overviews         5      2.701456  2.701881  0.540376
 
 
 BENCHMARK
 ---------
 Name: Sharpen
 Computer: INSPIRON-15-700
-Date: 2026-07-10 19:07:23
+Date: 2026-12-22 20:18:37
 Loops: 5
 
 PERFORMANCE
-Mean (std) wall time: 5.198004s (0.176089s)
-Mean (std) CPU time: 26.746875s (0.290205s)
-CPU usage: 64.32%
+Mean (std) wall time: 4.232507s (0.210367s)
+Mean (std) CPU time: 21.562500s (0.183552s)
+CPU usage: 63.68%
 
 MEMORY
-Peak RSS: 483MB
-Current RSS: 128MB
-Page faults / sec: 69708.62
+Peak RSS: 480MB
+Current RSS: 135MB
+Page faults / sec: 40944.13
 
 IO
-Read count: 4225
-Read bytes: 407MB
-Write count: 4914
-Write bytes: 306MB
+Read count: 4340
+Read bytes: 411MB
+Write count: 4949
+Write bytes: 308MB
 
 THREADS
 Num threads: 18
@@ -177,12 +177,11 @@ Clock type: WALL
 Ordered by: ttot, desc
 
 name                                  ncall  tsub      ttot      tavg      
-..rp.py:492 PanSharpen._process_tile  240    118.5926  156.4846  0.652019
-..430 PanSharpen._process_tile_array  240    1.900179  28.89400  0.120392
-cli.py:1023 sharpen                   5      0.002026  25.83216  5.166431
-pan_sharp.py:530 PanSharpen.process   5      0.008596  25.46192  5.092383
-pan_sharp.py:247 get_tile_stats       20     10.15054  10.34800  0.517400
-..sharp.py:234 PanSharpen._get_stats  5      0.021353  3.275651  0.655130
-..harp.py:321 PanSharpen._get_params  5      0.000083  0.054974  0.010995
+..rp.py:355 PanSharpen._process_tile  240    86.64018  97.97477  0.408228
+cli.py:1001 sharpen                   5      0.002484  20.96631  4.193261
+pan_sharp.py:436 PanSharpen.process   5      0.019565  20.43698  4.087396
+pan_sharp.py:251 get_tile_stats       20     7.821316  18.19552  0.909776
+..sharp.py:238 PanSharpen._get_stats  5      0.002707  5.303167  1.060633
+..harp.py:323 PanSharpen._get_coeffs  5      0.001982  0.002133  0.000427
 
 
