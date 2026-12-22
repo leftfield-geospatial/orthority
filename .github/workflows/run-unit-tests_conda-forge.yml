@@ -39,4 +39,4 @@ jobs:
 
       - name: Run unit tests
         run: |
-          python -m pytest -vv -n auto ./tests
+          python -m pytest -v -n auto ./tests
